@@ -1,0 +1,176 @@
+# Integracion continua de EntradasYa: ejecuta todas las pruebas en cada push
+# y en cada pull request a main. Tambien se puede lanzar a mano desde la
+# pestana "Actions" de GitHub (workflow_dispatch).
+#
+#   1. backend    Pruebas unitarias del backend (pytest, sin base de datos).
+#   2. frontend   Comprobacion de tipos (TypeScript) y compilacion (Vite).
+#   3. funcionales  Levanta la aplicacion completa con Docker Compose y ejecuta
+#                   las pruebas funcionales de la API y las de extremo a extremo
+#                   con Selenium (Chrome sin ventana). Solo corre si 1 y 2 pasan.
+#
+# Los informes HTML de pytest y las capturas de Selenium se guardan como
+# artefactos del run (se descargan desde la pagina del run en Actions).
+
+name: Pruebas
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Minimo privilegio: el workflow solo necesita leer el codigo.
+permissions:
+  contents: read
+
+# Si se hace otro push a la misma rama, se cancela el run anterior.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-dev.txt
+
+      - name: Ejecutar pruebas unitarias
+        run: >
+          pytest -v
+          --junitxml=resultados/backend.xml
+          --html=resultados/backend.html --self-contained-html
+
+      - name: Guardar informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informe-backend
+          path: backend/resultados/
+
+  frontend:
+    name: Frontend (TypeScript + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Comprobar tipos y compilar
+        run: npm run build
+
+      # Informativo: muestra vulnerabilidades conocidas de las dependencias
+      # sin bloquear el pipeline (pueden aparecer sin cambiar nada del codigo).
+      - name: Auditoria de dependencias (npm audit)
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
+  funcionales:
+    name: Funcionales (API) y E2E (Selenium)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      API_URL: http://127.0.0.1:3000
+      WEB_URL: https://localhost
+      NAVEGADOR: chrome
+      HEADLESS: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      # El .env no esta en el repo (contiene secretos). En CI se genera uno
+      # nuevo con valores aleatorios en cada ejecucion y se borra al terminar.
+      - name: Generar .env con secretos aleatorios
+        run: |
+          {
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 32)"
+            echo "JWT_SECRET=$(openssl rand -hex 32)"
+            echo "JWT_REFRESH_SECRET=$(openssl rand -hex 32)"
+            echo "PUBLIC_ORIGIN=https://localhost"
+            echo "HTTP_PORT=80"
+            echo "HTTPS_PORT=443"
+            echo "TLS_CN=localhost"
+            echo "GOOGLE_CLIENT_ID="
+            echo "GOOGLE_CLIENT_SECRET="
+            echo "SEED_DEMO_DATA=true"
+          } > .env
+
+      - name: Construir y arrancar la aplicacion (Docker Compose)
+        run: docker compose -f docker-compose.yml -f docker-compose.pruebas.yml up -d --build --wait --wait-timeout 300
+
+      - name: Esperar a que la API y la web respondan
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS "$API_URL/health" > /dev/null && curl -kfsS "$WEB_URL/" > /dev/null; then
+              echo "Aplicacion lista"; exit 0
+            fi
+            sleep 2
+          done
+          echo "La aplicacion no arranco a tiempo"; exit 1
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pruebas/requirements.txt
+
+      - name: Instalar dependencias de las pruebas
+        working-directory: pruebas
+        run: pip install -r requirements.txt
+
+      - name: Pruebas funcionales de la API
+        working-directory: pruebas
+        run: >
+          pytest funcionales -v
+          --junitxml=resultados/api.xml
+          --html=resultados/informe-api.html --self-contained-html
+
+      - name: Pruebas de extremo a extremo (Selenium + Chrome)
+        if: success() || failure()
+        working-directory: pruebas
+        run: >
+          pytest e2e -v
+          --junitxml=resultados/e2e.xml
+          --html=resultados/informe-e2e.html --self-contained-html
+
+      - name: Logs de los contenedores (si algo falla)
+        if: failure()
+        run: docker compose -f docker-compose.yml -f docker-compose.pruebas.yml logs --no-color --tail=300
+
+      - name: Guardar informes y capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: informes-funcionales-e2e
+          path: pruebas/resultados/
+
+      - name: Parar y borrar contenedores, volumenes y .env
+        if: always()
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.pruebas.yml down -v
+          rm -f .env

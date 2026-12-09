@@ -70,6 +70,10 @@ def crear_navegador() -> WebDriver:
         opciones = webdriver.ChromeOptions()
         if HEADLESS:
             opciones.add_argument("--headless=new")
+        if os.environ.get("CI"):
+            # GitHub Actions: contenedor sin /dev/shm grande ni sandbox de usuario.
+            opciones.add_argument("--no-sandbox")
+            opciones.add_argument("--disable-dev-shm-usage")
         opciones.add_argument("--window-size=1400,1000")
         opciones.accept_insecure_certs = True
         driver = webdriver.Chrome(options=opciones)

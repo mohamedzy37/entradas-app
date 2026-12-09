@@ -1,0 +1,4 @@
+# Dependencias para ejecutar las pruebas unitarias del backend (no van en la imagen Docker).
+-r requirements.txt
+pytest>=8,<10
+pytest-html>=4,<5

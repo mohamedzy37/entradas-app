@@ -1,14 +1,19 @@
 # EntradasYa: aplicación web distribuida de venta de entradas
 
+[![Pruebas](https://github.com/mohamedzy37/entradas-app/actions/workflows/tests.yml/badge.svg)](https://github.com/mohamedzy37/entradas-app/actions/workflows/tests.yml)
+
 Práctica de **Puesta en Producción Segura**. Venta de entradas para museos,
 fútbol, cine y festivales, con backend y frontend separados.
 
 ```
 entradas-app/
+├── .github/workflows/   integración continua (GitHub Actions): ejecuta las pruebas
 ├── backend/             API REST con FastAPI + PostgreSQL (SQLAlchemy 2) + Dockerfile
+│   └── tests/           pruebas unitarias del backend (pytest)
 ├── frontend/            SPA con React 19 + TypeScript + Vite + Dockerfile (Nginx)
 │   └── nginx/           proxy inverso HTTPS, cabeceras de seguridad, TLS
 ├── docs/                página pública y política de privacidad (GitHub Pages)
+├── pruebas/             pruebas funcionales (API), E2E (Selenium) y de estrés (Locust)
 ├── scripts/             utilidades (generar secretos)
 ├── docker-compose.yml   despliegue completo con Docker
 └── render.yaml          despliegue en Render (Blueprint)
@@ -237,7 +242,39 @@ Usuarios de demostración (creados por `init_db.py`):
 Pruebas funcionales (pytest) y de carga y estrés (Locust, 420 usuarios
 simultáneos): ver [`pruebas/README.md`](pruebas/README.md).
 
-Prueba de humo rápida, con la API en marcha:
+### Pruebas unitarias del backend
+
+Sin base de datos ni red: hash de contraseñas (Argon2id), access y refresh
+tokens JWT (caducidad, firma falsa, token manipulado, `alg=none`, uno usado
+en lugar del otro), validación de entradas, configuración segura de producción
+y login con Google (redirección abierta, PKCE y ataques al ID token).
+
+```powershell
+cd backend
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest -v
+```
+
+### Integración continua (GitHub Actions)
+
+El workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) se
+ejecuta en cada `push` y *pull request* a `main` (y a mano desde la pestaña
+**Actions** con *Run workflow*). Tiene tres trabajos:
+
+| Trabajo | Qué hace |
+|---|---|
+| **Backend (pytest)** | Instala `backend/requirements-dev.txt` y ejecuta `backend/tests`. |
+| **Frontend (TypeScript + build)** | `npm ci`, `npm run build` (comprobación de tipos y compilación) y `npm audit` informativo. |
+| **Funcionales (API) y E2E (Selenium)** | Solo si los dos anteriores pasan. Genera un `.env` con secretos aleatorios, levanta la aplicación completa con `docker compose` (PostgreSQL + API + Nginx con HTTPS), ejecuta `pruebas/funcionales` y `pruebas/e2e` con Chrome sin ventana, y al final borra contenedores, volúmenes y `.env`. |
+
+Los informes HTML de pytest y las capturas de Selenium de cada ejecución se
+descargan como artefactos desde la página del run. Si falla algún paso se
+muestran los logs de los contenedores. El workflow solo tiene permiso de
+lectura sobre el repositorio y no usa ningún secreto de GitHub.
+
+### Prueba de humo
+
+Con la API en marcha:
 
 ```powershell
 cd backend
