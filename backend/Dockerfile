@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Imagen de produccion de la API (FastAPI + Uvicorn).
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
