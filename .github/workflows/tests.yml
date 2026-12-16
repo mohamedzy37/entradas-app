@@ -27,10 +27,11 @@ on:
 permissions:
   contents: read
 
-# Si se hace otro push a la misma rama, se cancela el run anterior.
+# Un solo run a la vez por rama. En los pull requests, un push nuevo cancela
+# el run anterior; en main los runs esperan en cola y todos llegan al final.
 concurrency:
   group: pruebas-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
