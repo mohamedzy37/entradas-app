@@ -294,6 +294,7 @@ Resultado del primer análisis (16/12/2026):
 |---|---|---|
 | `react-router` / `react-router-dom` 7.18.4 (frontend) | 2 vulnerabilidades altas: GHSA-2rq8-3rm6-2w8f (DoS en renderizado SSR) y GHSA-qhgm-jj2j-75wj (*prototype pollution*) | **Corregido**: actualizado a 7.18.7 (`npm audit fix`). |
 | `dnspython` 2.8.0 (backend, dependencia indirecta de `email-validator`) | CVE-2026-114605 y CVE-2026-128089, corregidas en 2.9.0 / 2.9.2 | **Riesgo aceptado temporalmente**: la versión corregida aún no está publicada en PyPI y la API valida los emails con `check_deliverability=False`, por lo que nunca hace consultas DNS ni ejecuta el código afectado. Se excluyen solo esos dos identificadores en `pip-audit`; Dependabot propondrá la actualización en cuanto salga. |
+| Imagen del frontend (`nginx-unprivileged:stable-alpine`) | Grype: vulnerabilidades con arreglo en paquetes de Alpine (`libxml2`, `libxslt`, `libexpat`), alguna crítica | **Corregido**: `apk upgrade --no-cache` en el `Dockerfile` aplica los parches al construir la imagen. |
 | Dependencias de `pruebas/` | Sin vulnerabilidades conocidas | — |
 
 ### Prueba de humo

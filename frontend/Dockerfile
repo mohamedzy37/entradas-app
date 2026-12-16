@@ -12,8 +12,11 @@ RUN npm run build
 FROM nginxinc/nginx-unprivileged:stable-alpine
 
 USER root
+# apk upgrade: aplica los parches de seguridad publicados para los paquetes de
+# la imagen base (libxml2, libxslt, libexpat... detectados por Grype en CI).
 # openssl solo para generar un certificado autofirmado si no se aporta uno.
-RUN apk add --no-cache openssl \
+RUN apk upgrade --no-cache \
+ && apk add --no-cache openssl \
  && mkdir -p /etc/nginx/certs \
  && chown 101:101 /etc/nginx/certs \
  && rm -f /etc/nginx/conf.d/default.conf
