@@ -18,6 +18,8 @@ Perfiles (variable de entorno PERFIL):
                   para encontrar el punto de rotura.
     produccion    Prueba moderada contra Render (produccion): escalones de
                   10, 25 y 50 usuarios de 1 min cada uno.
+    ci            Version corta de "carga" para GitHub Actions: 420 usuarios
+                  en ~45 s y estable hasta los 3 min.
 
 Antes de empezar, la prueba crea con el usuario ADMIN un evento propio con
 mucho stock (para no agotar los eventos de demostracion) y lo cancela al
@@ -317,6 +319,14 @@ elif PERFIL == "estres":
             if usuarios > self.maximo:
                 return None
             return usuarios, 20
+
+elif PERFIL == "ci":
+
+    class CargaCI(LoadTestShape):
+        """420 usuarios (10 nuevos por segundo) durante 3 min, en cada push."""
+
+        def tick(self):
+            return (420, 10) if self.get_run_time() < 180 else None
 
 elif PERFIL == "produccion":
 

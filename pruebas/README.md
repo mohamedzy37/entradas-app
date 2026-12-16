@@ -243,7 +243,7 @@ Si la API estaba dormida, la primera petición tarda alrededor de un minuto.
 | `VERIFY_TLS` | `false` en localhost | Verificar el certificado TLS |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | usuario de demo | Admin para crear los eventos de prueba |
 | `MANAGER_EMAIL`, `MANAGER_PASSWORD`, `CLIENT_EMAIL`, `CLIENT_PASSWORD` | usuarios de demo | Resto de roles |
-| `PERFIL` | (vacío) | `carga`, `pico`, `estres` o `produccion` en Locust |
+| `PERFIL` | (vacío) | `carga`, `pico`, `estres`, `produccion` o `ci` (420 usuarios durante 3 min, el que se usa en GitHub Actions) en Locust |
 | `API_RATE_LIMIT` / `AUTH_RATE_LIMIT` | `20r/s` / `10r/m` | Límites de Nginx (variables del `docker compose`) |
 | `NAVEGADOR` | `firefox` | Navegador de Selenium: `firefox`, `chrome` o `edge` |
 | `HEADLESS` | `0` | `1` para no mostrar el navegador |

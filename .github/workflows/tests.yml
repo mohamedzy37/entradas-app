@@ -2,13 +2,16 @@
 # y en cada pull request a main. Tambien se puede lanzar a mano desde la
 # pestana "Actions" de GitHub (workflow_dispatch).
 #
-#   1. backend    Pruebas unitarias del backend (pytest, sin base de datos).
-#   2. frontend   Comprobacion de tipos (TypeScript) y compilacion (Vite).
-#   3. funcionales  Levanta la aplicacion completa con Docker Compose y ejecuta
-#                   las pruebas funcionales de la API y las de extremo a extremo
-#                   con Selenium (Chrome sin ventana). Solo corre si 1 y 2 pasan.
+#   1. backend       Pruebas unitarias del backend (pytest, sin base de datos).
+#   2. frontend      Comprobacion de tipos (TypeScript) y compilacion (Vite).
+#   3. dependencias  Analisis de dependencias BLOQUEANTE: pip-audit y npm audit,
+#                    SBOM (CycloneDX, Syft) y escaneo de las imagenes Docker (Grype).
+#   4. funcionales   Solo si 1, 2 y 3 pasan. Levanta la aplicacion completa con
+#                    Docker Compose y ejecuta las pruebas funcionales de la API,
+#                    las de extremo a extremo con Selenium y una prueba de carga
+#                    con Locust (420 usuarios) con umbrales de rendimiento.
 #
-# Los informes HTML de pytest y las capturas de Selenium se guardan como
+# Los informes (HTML, JUnit, SBOM, auditorias y Locust) se guardan como
 # artefactos del run (se descargan desde la pagina del run en Actions).
 
 name: Pruebas
@@ -84,15 +87,93 @@ jobs:
       - name: Comprobar tipos y compilar
         run: npm run build
 
-      # Informativo: muestra vulnerabilidades conocidas de las dependencias
-      # sin bloquear el pipeline (pueden aparecer sin cambiar nada del codigo).
-      - name: Auditoria de dependencias (npm audit)
-        continue-on-error: true
-        run: npm audit --omit=dev --audit-level=high
+  dependencias:
+    name: Dependencias (SCA, SBOM e imagenes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      INFORMES: resultados-dependencias
+      # Herramientas de Anchore, ejecutadas como contenedores oficiales.
+      SYFT: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v ${{ github.workspace }}:/src anchore/syft:latest
+      GRYPE: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v ${{ github.workspace }}:/src anchore/grype:latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Preparar carpeta de informes
+        run: mkdir -p "$INFORMES"
+
+      # Falla si alguna dependencia de Python tiene una vulnerabilidad conocida.
+      # Riesgo aceptado (documentado en README, "Analisis de dependencias"):
+      #   CVE-2026-114605 y CVE-2026-128089 en dnspython 2.8.0, dependencia
+      #   indirecta de email-validator. No hay version corregida publicada en
+      #   PyPI y la API valida emails con check_deliverability=False, asi que
+      #   nunca ejecuta consultas DNS. Dependabot propondra la 2.9.2 al salir.
+      - name: Auditoria de Python (pip-audit, bloqueante)
+        run: |
+          pip install --quiet pip-audit
+          set +e
+          pip-audit -r backend/requirements.txt -r pruebas/requirements.txt \
+            --ignore-vuln CVE-2026-114605 --ignore-vuln CVE-2026-128089 \
+            --desc on --format markdown --output "$INFORMES/pip-audit.md" --progress-spinner off
+          rc=$?
+          cat "$INFORMES/pip-audit.md"
+          exit $rc
+
+      # Falla si alguna dependencia de produccion del frontend tiene una
+      # vulnerabilidad alta o critica.
+      - name: Auditoria de Node (npm audit, bloqueante)
+        working-directory: frontend
+        run: |
+          npm audit --json > "../$INFORMES/npm-audit.json" || true
+          npm audit --omit=dev --audit-level=high
+
+      - name: Construir las imagenes Docker
+        run: |
+          docker build -t entradas-backend:ci backend
+          docker build -t entradas-frontend:ci frontend
+
+      # SBOM (lista de materiales del software) en formato CycloneDX: que
+      # paquetes y versiones lleva cada imagen y el codigo del frontend.
+      - name: Generar SBOM (Syft, CycloneDX)
+        run: |
+          $SYFT -q docker:entradas-backend:ci  -o cyclonedx-json > "$INFORMES/sbom-backend-imagen.cdx.json"
+          $SYFT -q docker:entradas-frontend:ci -o cyclonedx-json > "$INFORMES/sbom-frontend-imagen.cdx.json"
+          $SYFT -q dir:/src/frontend           -o cyclonedx-json > "$INFORMES/sbom-frontend-npm.cdx.json"
+          $SYFT -q dir:/src/backend            -o cyclonedx-json > "$INFORMES/sbom-backend-python.cdx.json"
+          ls -l "$INFORMES"
+
+      # Escaneo de vulnerabilidades de las imagenes (sistema base + paquetes).
+      # Se listan todas las que tienen arreglo y el pipeline falla si alguna es
+      # CRITICA (las de severidad alta quedan en el informe para revisarlas).
+      - name: Escanear las imagenes (Grype, bloqueante con criticas)
+        run: |
+          for img in backend frontend; do
+            echo "### Imagen entradas-$img"
+            $GRYPE docker:entradas-$img:ci --only-fixed -o table --fail-on critical \
+              | tee "$INFORMES/grype-$img.txt"
+          done
+
+      - name: Guardar informes y SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: analisis-dependencias
+          path: resultados-dependencias/
 
   funcionales:
-    name: Funcionales (API) y E2E (Selenium)
-    needs: [backend, frontend]
+    name: Funcionales (API), E2E (Selenium) y carga (Locust)
+    needs: [backend, frontend, dependencias]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -158,6 +239,26 @@ jobs:
           --junitxml=resultados/e2e.xml
           --html=resultados/informe-e2e.html --self-contained-html
 
+      # Prueba de carga en cada push: 420 usuarios simultaneos durante 3 min
+      # contra la API (perfil "ci" del locustfile). Locust no decide el
+      # resultado: lo hace comprobar_umbrales.py con los criterios de
+      # aceptacion (errores < 1 %, p95 catalogo < 500 ms, login < 2 s,
+      # reservar y pagar < 1 s).
+      - name: Prueba de carga (Locust, 420 usuarios)
+        if: success() || failure()
+        working-directory: pruebas
+        env:
+          PERFIL: ci
+        run: >
+          locust -f estres/locustfile.py -H "$API_URL" --headless --only-summary
+          --exit-code-on-error 0
+          --html resultados/carga-ci.html --csv resultados/carga-ci
+
+      - name: Comprobar umbrales de rendimiento
+        if: success() || failure()
+        working-directory: pruebas
+        run: python estres/comprobar_umbrales.py resultados/carga-ci_stats.csv
+
       - name: Logs de los contenedores (si algo falla)
         if: failure()
         run: docker compose -f docker-compose.yml -f docker-compose.pruebas.yml logs --no-color --tail=300
@@ -166,7 +267,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: informes-funcionales-e2e
+          name: informes-funcionales-e2e-carga
           path: pruebas/resultados/
 
       - name: Parar y borrar contenedores, volumenes y .env

@@ -259,18 +259,42 @@ cd backend
 
 El workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) se
 ejecuta en cada `push` y *pull request* a `main` (y a mano desde la pestaña
-**Actions** con *Run workflow*). Tiene tres trabajos:
+**Actions** con *Run workflow*). Tiene cuatro trabajos:
 
 | Trabajo | Qué hace |
 |---|---|
 | **Backend (pytest)** | Instala `backend/requirements-dev.txt` y ejecuta `backend/tests`. |
-| **Frontend (TypeScript + build)** | `npm ci`, `npm run build` (comprobación de tipos y compilación) y `npm audit` informativo. |
-| **Funcionales (API) y E2E (Selenium)** | Solo si los dos anteriores pasan. Genera un `.env` con secretos aleatorios, levanta la aplicación completa con `docker compose` (PostgreSQL + API + Nginx con HTTPS), ejecuta `pruebas/funcionales` y `pruebas/e2e` con Chrome sin ventana, y al final borra contenedores, volúmenes y `.env`. |
+| **Frontend (TypeScript + build)** | `npm ci` y `npm run build` (comprobación de tipos y compilación). |
+| **Dependencias (SCA, SBOM e imágenes)** | `pip-audit` y `npm audit` **bloqueantes**, SBOM en CycloneDX con Syft y escaneo de las imágenes Docker con Grype (falla con vulnerabilidades críticas que tengan arreglo). |
+| **Funcionales, E2E y carga** | Solo si los tres anteriores pasan. Genera un `.env` con secretos aleatorios, levanta la aplicación completa con `docker compose` (PostgreSQL + API + Nginx con HTTPS), ejecuta `pruebas/funcionales`, `pruebas/e2e` con Chrome sin ventana y una prueba de carga con Locust (420 usuarios, 3 min). `pruebas/estres/comprobar_umbrales.py` hace fallar el pipeline si no se cumplen los criterios de rendimiento. Al final borra contenedores, volúmenes y `.env`. |
 
-Los informes HTML de pytest y las capturas de Selenium de cada ejecución se
-descargan como artefactos desde la página del run. Si falla algún paso se
-muestran los logs de los contenedores. El workflow solo tiene permiso de
-lectura sobre el repositorio y no usa ningún secreto de GitHub.
+Los informes HTML y JUnit de pytest, las capturas de Selenium, el informe de
+Locust, las auditorías y los SBOM se descargan como artefactos desde la página
+del run, y la tabla de umbrales de rendimiento aparece en su resumen. Si falla
+algún paso se muestran los logs de los contenedores. El workflow solo tiene
+permiso de lectura sobre el repositorio y no usa ningún secreto de GitHub.
+
+### Análisis de dependencias
+
+- **Dependabot** ([`.github/dependabot.yml`](.github/dependabot.yml)) revisa
+  cada lunes las dependencias de Python (`backend`, `pruebas`), npm
+  (`frontend`), las imágenes base de Docker y las acciones de GitHub, y abre
+  un *pull request* por actualización. El pipeline se ejecuta en cada PR.
+- **Versiones fijadas**: `frontend/package-lock.json` y rangos acotados en
+  `backend/requirements*.txt` y `pruebas/requirements.txt`.
+- **Auditoría en CI** (bloqueante): `pip-audit` y `npm audit --omit=dev --audit-level=high`.
+- **SBOM** (CycloneDX) de las dos imágenes y del código del backend y el
+  frontend, guardado como artefacto `analisis-dependencias` en cada ejecución.
+- **Escaneo de imágenes** con Grype: falla con vulnerabilidades críticas que
+  tengan versión corregida; el resto queda en el informe.
+
+Resultado del primer análisis (16/12/2026):
+
+| Dependencia | Hallazgo | Decisión |
+|---|---|---|
+| `react-router` / `react-router-dom` 7.18.4 (frontend) | 2 vulnerabilidades altas: GHSA-2rq8-3rm6-2w8f (DoS en renderizado SSR) y GHSA-qhgm-jj2j-75wj (*prototype pollution*) | **Corregido**: actualizado a 7.18.7 (`npm audit fix`). |
+| `dnspython` 2.8.0 (backend, dependencia indirecta de `email-validator`) | CVE-2026-114605 y CVE-2026-128089, corregidas en 2.9.0 / 2.9.2 | **Riesgo aceptado temporalmente**: la versión corregida aún no está publicada en PyPI y la API valida los emails con `check_deliverability=False`, por lo que nunca hace consultas DNS ni ejecuta el código afectado. Se excluyen solo esos dos identificadores en `pip-audit`; Dependabot propondrá la actualización en cuanto salga. |
+| Dependencias de `pruebas/` | Sin vulnerabilidades conocidas | — |
 
 ### Prueba de humo
 

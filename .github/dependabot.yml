@@ -1,0 +1,41 @@
+# Dependabot: revisa cada semana si hay versiones nuevas (y avisos de seguridad)
+# de todas las dependencias del proyecto y abre un pull request para cada
+# actualizacion. El pipeline de pruebas se ejecuta en cada PR antes de fusionar.
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /backend
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencias, backend]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: pip
+    directory: /pruebas
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencias, pruebas]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: npm
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencias, frontend]
+    open-pull-requests-limit: 5
+    groups:
+      # Las actualizaciones menores y de parche van juntas en un solo PR.
+      menores:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /backend
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencias, docker]
+
+  - package-ecosystem: docker
+    directory: /frontend
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencias, docker]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    labels: [dependencias, ci]
