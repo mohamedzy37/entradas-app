@@ -158,11 +158,21 @@ jobs:
       # CRITICA (las de severidad alta quedan en el informe para revisarlas).
       - name: Escanear las imagenes (Grype, bloqueante con criticas)
         run: |
+          fallo=0
           for img in backend frontend; do
-            echo "### Imagen entradas-$img"
-            $GRYPE docker:entradas-$img:ci --only-fixed -o table --fail-on critical \
-              | tee "$INFORMES/grype-$img.txt"
+            echo "::group::Imagen entradas-$img (todas las vulnerabilidades con arreglo)"
+            set +e
+            $GRYPE docker:entradas-$img:ci --only-fixed -o table --fail-on critical > "$INFORMES/grype-$img.txt"
+            rc=$?
+            set -e
+            cat "$INFORMES/grype-$img.txt"
+            echo "::endgroup::"
+            criticas=$(grep -c " Critical " "$INFORMES/grype-$img.txt" || true)
+            echo "entradas-$img: $criticas vulnerabilidades criticas con arreglo"
+            grep " Critical " "$INFORMES/grype-$img.txt" || true
+            if [ "$rc" -ne 0 ]; then fallo=1; fi
           done
+          exit $fallo
 
       - name: Guardar informes y SBOM
         if: always()

@@ -9,11 +9,13 @@ RUN npm run build
 
 # --- Etapa 2: servir con Nginx SIN privilegios ---
 # nginx-unprivileged corre como el usuario 101 y escucha en 8080/8443.
-FROM nginxinc/nginx-unprivileged:stable-alpine
+# Variante "slim": sin los modulos opcionales (XSLT, image-filter, njs, GeoIP)
+# que no se usan y que arrastran libxml2, libxslt y libexpat con
+# vulnerabilidades detectadas por Grype. Menos paquetes = menos superficie.
+FROM nginxinc/nginx-unprivileged:stable-alpine-slim
 
 USER root
-# apk upgrade: aplica los parches de seguridad publicados para los paquetes de
-# la imagen base (libxml2, libxslt, libexpat... detectados por Grype en CI).
+# apk upgrade: aplica los parches de seguridad ya publicados para la base.
 # openssl solo para generar un certificado autofirmado si no se aporta uno.
 RUN apk upgrade --no-cache \
  && apk add --no-cache openssl \
