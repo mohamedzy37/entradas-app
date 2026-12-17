@@ -142,6 +142,14 @@ class Web:
     def elementos(self, css: str) -> list[WebElement]:
         return self.driver.find_elements(By.CSS_SELECTOR, css)
 
+    def esperar_elementos(self, css: str, espera: float = ESPERA) -> list[WebElement]:
+        """Espera a que haya al menos un elemento que cumpla `css` (datos cargados
+        desde la API despues de pintar la pagina) y los devuelve."""
+        try:
+            return WebDriverWait(self.driver, espera).until(lambda _: self.elementos(css))
+        except TimeoutException:
+            return []
+
     # Escritura --------------------------------------------------------------
 
     def campo(self, etiqueta: str) -> WebElement:

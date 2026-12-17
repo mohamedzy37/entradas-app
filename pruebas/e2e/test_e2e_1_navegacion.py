@@ -20,7 +20,7 @@ def test_ver_el_listado_de_eventos(web):
     web.enlace("Explorar eventos")
     web.esperar_ruta("/eventos")
     web.esperar_texto("Todos los eventos")
-    assert web.elementos("a[href^='/eventos/']"), "No se muestra ningun evento"
+    assert web.esperar_elementos("a[href^='/eventos/']"), "No se muestra ningun evento"
     web.captura("listado")
 
 
