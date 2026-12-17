@@ -12,7 +12,9 @@ RUN npm run build
 # Variante "slim": sin los modulos opcionales (XSLT, image-filter, njs, GeoIP)
 # que no se usan y que arrastran libxml2, libxslt y libexpat con
 # vulnerabilidades detectadas por Grype. Menos paquetes = menos superficie.
-FROM nginxinc/nginx-unprivileged:stable-alpine-slim
+# Registro oficial actual: nginx/nginx-unprivileged. El antiguo (nginxinc/...)
+# dejo de actualizarse en la 1.30.6, que tiene 5 CVE criticas (Grype).
+FROM nginx/nginx-unprivileged:stable-alpine-slim
 
 USER root
 # apk upgrade: aplica los parches de seguridad ya publicados para la base.
