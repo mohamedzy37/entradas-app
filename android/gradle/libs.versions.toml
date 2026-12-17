@@ -11,7 +11,7 @@ serialization = "1.7.3"
 coroutines = "1.9.0"
 zxing = "3.5.3"
 junit = "4.13.2"
-firebaseBom = "33.7.0"
+firebaseBom = "35.3.0"
 googleServices = "4.4.2"
 crashlyticsPlugin = "3.0.2"
 
