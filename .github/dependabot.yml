@@ -29,11 +29,21 @@ updates:
     directory: /backend
     schedule: { interval: weekly, day: monday }
     labels: [dependencias, docker]
+    # Las versiones mayores de la imagen base (Python 3.15, Node 25...) cambian
+    # el entorno de ejecucion: se actualizan a mano tras probarlas, no automaticamente.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: docker
     directory: /frontend
     schedule: { interval: weekly, day: monday }
     labels: [dependencias, docker]
+    # Las versiones mayores de la imagen base (Python 3.15, Node 25...) cambian
+    # el entorno de ejecucion: se actualizan a mano tras probarlas, no automaticamente.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: github-actions
     directory: /

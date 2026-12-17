@@ -42,9 +42,9 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -61,7 +61,7 @@ jobs:
 
       - name: Guardar informe
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: informe-backend
           path: backend/resultados/
@@ -74,9 +74,9 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -101,13 +101,13 @@ jobs:
       SYFT: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v ${{ github.workspace }}:/src anchore/syft:latest
       GRYPE: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v ${{ github.workspace }}:/src anchore/grype:latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
 
@@ -177,7 +177,7 @@ jobs:
 
       - name: Guardar informes y SBOM
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: analisis-dependencias
           path: resultados-dependencias/
@@ -193,7 +193,7 @@ jobs:
       NAVEGADOR: chrome
       HEADLESS: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # El .env no esta en el repo (contiene secretos). En CI se genera uno
       # nuevo con valores aleatorios en cada ejecucion y se borra al terminar.
@@ -225,7 +225,7 @@ jobs:
           done
           echo "La aplicacion no arranco a tiempo"; exit 1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -276,7 +276,7 @@ jobs:
 
       - name: Guardar informes y capturas
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: informes-funcionales-e2e-carga
           path: pruebas/resultados/
