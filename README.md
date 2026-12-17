@@ -10,6 +10,7 @@ entradas-app/
 ├── .github/workflows/   integración continua (GitHub Actions): ejecuta las pruebas
 ├── backend/             API REST con FastAPI + PostgreSQL (SQLAlchemy 2) + Dockerfile
 │   └── tests/           pruebas unitarias del backend (pytest)
+├── android/             app móvil nativa (Kotlin + Jetpack Compose) que usa la misma API
 ├── frontend/            SPA con React 19 + TypeScript + Vite + Dockerfile (Nginx)
 │   └── nginx/           proxy inverso HTTPS, cabeceras de seguridad, TLS
 ├── docs/                página pública y política de privacidad (GitHub Pages)
@@ -237,6 +238,16 @@ Usuarios de demostración (creados por `init_db.py`):
 > Son credenciales de demostración para el entorno local. En producción se
 > deben cambiar o eliminar.
 
+## App móvil (Android)
+
+App **nativa en Kotlin** con Jetpack Compose en [`android/`](android/README.md):
+catálogo, compra con pago simulado, entradas con código QR, validación en la
+puerta (MANAGER/ADMIN) y la misma sesión segura que la web (access en memoria,
+refresh en cookie `HttpOnly` cifrada con el Android Keystore). Usa **Firebase**
+como plataforma de respaldo: Analytics y Crashlytics (con consentimiento),
+notificaciones push de eventos nuevos enviadas por el backend y App
+Distribution. El CI compila el APK en cada `push` y lo reparte a los testers.
+
 ## Pruebas
 
 Pruebas funcionales (pytest) y de carga y estrés (Locust, 420 usuarios
@@ -259,12 +270,13 @@ cd backend
 
 El workflow [`.github/workflows/tests.yml`](.github/workflows/tests.yml) se
 ejecuta en cada `push` y *pull request* a `main` (y a mano desde la pestaña
-**Actions** con *Run workflow*). Tiene cuatro trabajos:
+**Actions** con *Run workflow*). Tiene cinco trabajos:
 
 | Trabajo | Qué hace |
 |---|---|
 | **Backend (pytest)** | Instala `backend/requirements-dev.txt` y ejecuta `backend/tests`. |
 | **Frontend (TypeScript + build)** | `npm ci` y `npm run build` (comprobación de tipos y compilación). |
+| **Android (pruebas, lint y APK)** | Valida el Gradle Wrapper, ejecuta las pruebas unitarias (JUnit + MockWebServer) y el lint, y genera el APK como artefacto. |
 | **Dependencias (SCA, SBOM e imágenes)** | `pip-audit` y `npm audit` **bloqueantes**, SBOM en CycloneDX con Syft y escaneo de las imágenes Docker con Grype (falla con vulnerabilidades críticas que tengan arreglo). |
 | **Funcionales, E2E y carga** | Solo si los tres anteriores pasan. Genera un `.env` con secretos aleatorios, levanta la aplicación completa con `docker compose` (PostgreSQL + API + Nginx con HTTPS), ejecuta `pruebas/funcionales`, `pruebas/e2e` con Chrome sin ventana y una prueba de carga con Locust (420 usuarios, 3 min). `pruebas/estres/comprobar_umbrales.py` hace fallar el pipeline si no se cumplen los criterios de rendimiento. Al final borra contenedores, volúmenes y `.env`. |
 

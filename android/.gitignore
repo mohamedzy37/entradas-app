@@ -1,0 +1,14 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+captures/
+*.jks
+*.keystore
+
+# Configuracion de Firebase: se descarga de la consola (no se sube).
+app/google-services.json
+# La clave de depuracion compartida si se sube (ver app/build.gradle.kts).
+!app/debug.keystore

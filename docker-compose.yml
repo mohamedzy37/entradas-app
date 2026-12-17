@@ -48,6 +48,8 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       # Se deriva del origen publico; debe estar autorizada en Google Cloud.
       GOOGLE_REDIRECT_URI: ${PUBLIC_ORIGIN:-https://localhost}/api/auth/google/callback
+      # Notificaciones push de la app Android (opcional: vacio = desactivadas).
+      FIREBASE_SERVICE_ACCOUNT_JSON: ${FIREBASE_SERVICE_ACCOUNT_JSON:-}
     networks:
       - db
       - web

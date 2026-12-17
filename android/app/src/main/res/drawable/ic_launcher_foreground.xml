@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Entrada (ticket) blanca sobre fondo azul. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,40 L76,40 L76,48 A6,6 0 0,0 76,60 L76,68 L32,68 L32,60 A6,6 0 0,0 32,48 Z" />
+    <path
+        android:fillColor="#FF1E3A8A"
+        android:pathData="M56,43 L58,43 L58,47 L56,47 Z M56,50 L58,50 L58,54 L56,54 Z M56,57 L58,57 L58,61 L56,61 Z M56,64 L58,64 L58,66 L56,66 Z" />
+</vector>

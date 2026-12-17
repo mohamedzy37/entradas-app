@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     GOOGLE_CLIENT_SECRET: str = ""
     GOOGLE_REDIRECT_URI: str = ""
 
+    # --- Notificaciones push (Firebase Cloud Messaging) ---
+    # Clave JSON de una cuenta de servicio de Firebase (secreto). Vacio = sin push.
+    FIREBASE_SERVICE_ACCOUNT_JSON: str = ""
+
     # --- Limitacion de peticiones (auth) ---
     AUTH_RATE_LIMIT_PER_MINUTE: int = Field(default=20, ge=1, le=1000)
 

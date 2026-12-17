@@ -6,7 +6,10 @@
 #   2. frontend      Comprobacion de tipos (TypeScript) y compilacion (Vite).
 #   3. dependencias  Analisis de dependencias BLOQUEANTE: pip-audit y npm audit,
 #                    SBOM (CycloneDX, Syft) y escaneo de las imagenes Docker (Grype).
-#   4. funcionales   Solo si 1, 2 y 3 pasan. Levanta la aplicacion completa con
+#   4. android       App movil nativa (Kotlin): valida el Gradle Wrapper, ejecuta
+#                    las pruebas unitarias y el lint, genera el APK (artefacto) y,
+#                    en main, lo reparte con Firebase App Distribution.
+#   5. funcionales   Solo si 1, 2 y 3 pasan. Levanta la aplicacion completa con
 #                    Docker Compose y ejecuta las pruebas funcionales de la API,
 #                    las de extremo a extremo con Selenium y una prueba de carga
 #                    con Locust (420 usuarios) con umbrales de rendimiento.
@@ -87,6 +90,86 @@ jobs:
 
       - name: Comprobar tipos y compilar
         run: npm run build
+
+  android:
+    name: Android (pruebas, lint y APK)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v7
+
+      # Comprueba que gradle-wrapper.jar es el oficial de Gradle (checksum),
+      # para que nadie pueda colar un wrapper modificado en el repositorio.
+      - name: Validar el Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # google-services.json no esta en el repo: se escribe desde un secreto.
+      # Sin el secreto (forks, Dependabot) la app se compila sin Firebase.
+      - name: Configurar Firebase
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Firebase configurado"
+          else
+            echo "Sin el secreto GOOGLE_SERVICES_JSON: se compila sin Firebase"
+          fi
+
+      - name: Pruebas unitarias, lint y APK de depuracion
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+
+      - name: Guardar el APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: entradasya-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # Firebase App Distribution: en cada push a main el APK llega a los
+      # testers (grupo "testers") por email y en la app Firebase App Tester.
+      # La clave de la cuenta de servicio solo existe durante este paso, y el
+      # mensaje del commit se pasa por variable de entorno (no se interpola en
+      # el script) para evitar inyeccion de comandos.
+      - name: Distribuir con Firebase App Distribution
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          NOTAS: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ] || [ -z "$FIREBASE_APP_ID" ] || [ ! -f app/google-services.json ]; then
+            echo "Firebase App Distribution no configurado: se omite"
+            exit 0
+          fi
+          CLAVE="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$CLAVE"
+          trap 'rm -f "$CLAVE"' EXIT
+          GOOGLE_APPLICATION_CREDENTIALS="$CLAVE" npx --yes firebase-tools@13 appdistribution:distribute \
+            app/build/outputs/apk/debug/app-debug.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "testers" \
+            --release-notes "$NOTAS"
+
+      - name: Guardar informes de pruebas y lint
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: informes-android
+          path: |
+            android/app/build/reports/
+            android/app/build/test-results/
 
   dependencias:
     name: Dependencias (SCA, SBOM e imagenes)

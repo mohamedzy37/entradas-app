@@ -11,3 +11,9 @@ docker-compose.yml text eol=lf
 
 # Scripts de Windows con CRLF.
 *.ps1           text eol=crlf
+
+# Proyecto Android: el script de Gradle con LF (se ejecuta en Linux en el CI),
+# el de Windows con CRLF y el wrapper como binario.
+gradlew         text eol=lf
+*.bat           text eol=crlf
+*.jar           binary

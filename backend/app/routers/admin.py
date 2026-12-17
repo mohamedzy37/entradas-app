@@ -10,13 +10,14 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, Response, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from ..database import get_db
 from ..deps import require_admin, require_manager
 from ..errors import ApiError
+from ..notificaciones import avisar_nuevo_evento
 from ..models import (
     Category,
     Event,
@@ -275,6 +276,7 @@ def stats(
 @router.post("/events", status_code=status.HTTP_201_CREATED)
 def create_event(
     payload: EventCreateInput,
+    tareas: BackgroundTasks,
     _: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -302,13 +304,17 @@ def create_event(
     db.add(event)
     db.commit()
 
-    return {"data": present_event(_load_event(db, event.id), include_ticket_types=True)}
+    creado = _load_event(db, event.id)
+    if creado.status == EventStatus.PUBLISHED:
+        _programar_aviso(tareas, creado)
+    return {"data": present_event(creado, include_ticket_types=True)}
 
 
 @router.patch("/events/{event_id}")
 def update_event(
     event_id: str,
     payload: EventUpdateInput,
+    tareas: BackgroundTasks,
     _: User = Depends(require_manager),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -329,11 +335,47 @@ def update_event(
     if "title" in data and data["title"]:
         data["slug"] = _unique_slug(db, data["title"], current_id=event.id)
 
+    estaba_publicado = event.status == EventStatus.PUBLISHED
     for key, value in data.items():
         setattr(event, key, value)
 
     db.commit()
-    return {"data": present_event(_load_event(db, event.id), include_ticket_types=True)}
+    actualizado = _load_event(db, event.id)
+    if not estaba_publicado and actualizado.status == EventStatus.PUBLISHED:
+        _programar_aviso(tareas, actualizado)
+    return {"data": present_event(actualizado, include_ticket_types=True)}
+
+
+def _fecha_local(fecha) -> str:
+    """Fecha en hora de Madrid para el texto de la notificacion (UTC si no hay tzdata)."""
+    try:
+        from zoneinfo import ZoneInfo
+
+        zona = ZoneInfo("Europe/Madrid")
+    except Exception:  # noqa: BLE001
+        from datetime import timezone
+
+        zona = timezone.utc
+    if fecha.tzinfo is None:
+        from datetime import timezone
+
+        fecha = fecha.replace(tzinfo=timezone.utc)
+    return fecha.astimezone(zona).strftime("%d/%m/%Y %H:%M")
+
+
+def _programar_aviso(tareas: BackgroundTasks, event: Event) -> None:
+    """Notificacion push "nuevo evento" despues de responder (no retrasa la peticion).
+
+    Se pasan valores simples, no el objeto de SQLAlchemy, porque la sesion de
+    base de datos ya estara cerrada cuando se ejecute la tarea.
+    """
+    tareas.add_task(
+        avisar_nuevo_evento,
+        event.title,
+        event.slug,
+        _fecha_local(event.start_at),
+        event.venue.name if event.venue else "",
+    )
 
 
 @router.delete("/events/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
